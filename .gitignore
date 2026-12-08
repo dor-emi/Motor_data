@@ -1,0 +1,9 @@
+/dist/
+/node_modules/
+/.vercel/
+/.env
+/.env.*
+/shared/
+/scratch/
+/library-files/
+__pycache__/
