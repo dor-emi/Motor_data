@@ -1,6 +1,11 @@
 services:
   - type: web
-    name: motor-index
-    runtime: static
-    buildCommand: npm run build
-    staticPublishPath: ./dist
+    name: motor-index-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        sync: false

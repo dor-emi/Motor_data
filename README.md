@@ -1,6 +1,6 @@
 # Motor Index
 
-Motor Index is an interactive dashboard for comparing vehicle registrations and production in India. It ships with three data snapshots and runs as a static website. Both hosting platforms serve the same files independently.
+Motor Index is a dashboard for Indian vehicle registrations and production. Explore the industry, individual manufacturers, and vehicle categories. Compare up to six entries from one dataset by volume, market share, or year-on-year growth. Open an entry to review its profile or save it to the watchlist in your browser.
 
 ## Build locally
 
@@ -9,11 +9,30 @@ npm run build
 python3 -m http.server 3000 --directory dist
 ```
 
-The build needs Node.js and has zero package dependencies. It validates that the snapshots are present and copies the dashboard and data into `dist/`.
+Open [http://localhost:3000](http://localhost:3000). The frontend builds with Node.js and has zero package dependencies. The dashboard uses its bundled data snapshot by default.
 
-## Deploy
+### Run with the API
 
-- **Vercel** — Import the repository as a project. The included `vercel.json` sets the build command and output directory. A signed-in CLI can also deploy this directory with `vercel --prod`. [Vercel deployment guide](https://vercel.com/docs/deployments)
-- **Render** — Create a Blueprint linked to the repository. The included `render.yaml` creates a Static Site. For manual setup, use the build command `npm run build` and the publish directory `dist`. [Render Static Sites guide](https://render.com/docs/static-sites)
+Install the API dependencies in a Python virtual environment, then start the server from the repository root.
 
-The site uses the bundled snapshot and requires no runtime credentials. See **Data sources** in the dashboard for date ranges, attribution, and calculation details.
+```sh
+pip install -r backend/requirements.txt
+python -m uvicorn backend.server:app --host 127.0.0.1 --port 3012
+```
+
+In a second terminal, build and serve the frontend with the API origin.
+
+```sh
+VEHICLE_API_URL=http://127.0.0.1:3012 npm run build
+python3 -m http.server 3000 --directory dist
+```
+
+The API serves `GET /health` and `GET /api/vehicles`. The dashboard loads the bundled snapshot when the API response is unavailable.
+
+## Deploy on Vercel and Render
+
+1. Import the repository into **Vercel** from the repository root. The included `vercel.json` runs `npm run build` and publishes `dist`. [Vercel deployment guide](https://vercel.com/docs/deployments)
+2. Create a **Render Blueprint** from the same repository and select the branch you want to deploy. The included `render.yaml` creates the Python API and configures its health check. Set `ALLOWED_ORIGINS` to your Vercel origin, such as `https://your-project.vercel.app`. Use a comma-separated list for multiple frontend origins. [Render Blueprint guide](https://render.com/docs/infrastructure-as-code)
+3. Set `VEHICLE_API_URL` in Vercel to the Render service origin, then redeploy the frontend. Use the service URL without `/api/vehicles`.
+
+The frontend and API use the snapshots committed with the project. See **Data sources** in the dashboard for date ranges, attribution, and calculation details.
