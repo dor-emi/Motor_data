@@ -2,6 +2,18 @@
 
 Motor Index is a dashboard for Indian vehicle registrations and production. Explore the industry, individual manufacturers, and vehicle categories. Compare up to six entries from one dataset by volume, market share, or year-on-year growth. Open an entry to review its profile or save it to the watchlist in your browser.
 
+## Data coverage
+
+| Dataset | Years shown |
+| --- | --- |
+| Annual registrations | 2016–2025 for national totals, vehicle classes, categories, fuel, emissions, and the published top five manufacturers per year |
+| Annual makers by segment | 2016–2025 for the published top five makers in each of five VAHAN vehicle groups |
+| Vehicle production | FY 2016–17 to FY 2025–26 for the four major segments |
+| Monthly registrations | January 2021–August 2026 |
+| Detailed makers by segment | 2020–2025 |
+
+The annual datasets open on the latest complete year with **Last 10 years** selected. Historical manufacturer reports leave figures blank when a maker falls outside the published top five. The annual VAHAN and monthly RTO snapshots may differ because their coverage and reporting methods differ.
+
 ## Build locally
 
 ```sh

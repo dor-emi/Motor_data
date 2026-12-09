@@ -34,6 +34,8 @@ const tabs = {
 const chartColors = ['#649dfe','#9caad1','#80b79e','#d7ac76','#ae9dcf','#839098','#d590a7'];
 const MAX_COMPARE = 6;
 const metrics = {units:'Volume',share:'Market share',yoy:'YoY growth'};
+const yearRanges = [[3,'Last 3 years'],[5,'Last 5 years'],[10,'Last 10 years'],[99,'All available years']];
+const datasetOrder = ['annual','registrations','annualSegments','segments','production'];
 const groupColors = Object.fromEntries(['Two-wheelers','Passenger vehicles','Three-wheelers','Commercial vehicles','Tractors','Other vehicles','Construction equipment'].map((name,i)=>[name,chartColors[i]]));
 const groupIcons = {'Two-wheelers':'bike','Passenger vehicles':'car','Three-wheelers':'car','Commercial vehicles':'truck','Tractors':'truck'};
 const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -54,7 +56,7 @@ const field = (label,contents) => '<label class="field">'+label+contents+'</labe
 const check = (key,label) => '<label class="check"><input data-control="'+key+'" type="checkbox" '+(state[key]?'checked':'')+'>'+label+'</label>';
 const sum = values => values.reduce((total,value)=>total+value,0);
 const state = {
-  page:'explorer',view:'industry',dataset:'registrations',year:0,range:5,period:'annual',top:10,
+  page:'explorer',view:'industry',dataset:'annual',year:0,range:10,period:'annual',top:10,
   query:'',min:0,listed:false,units:true,share:true,yoy:true,display:'chart',
   group:'',compare:[],sort:'',direction:-1,compareQuery:'',compareMetric:'units',
   compareSort:'annual',compareDirection:-1
@@ -75,7 +77,7 @@ function savePreference(key, value){
 
 let theme = readPreference('theme','dark')==='light' ? 'light' : 'dark';
 const saved = readPreference('watchlist',[]);
-let watchlist = Array.isArray(saved) ? saved.filter(item=>typeof item?.name==='string'&&item.dataset in {'registrations':1,'segments':1,'production':1}) : [];
+let watchlist = Array.isArray(saved) ? saved.filter(item=>typeof item?.name==='string'&&datasetOrder.includes(item.dataset)) : [];
 document.documentElement.dataset.theme=theme;
 
 function scope(){
@@ -93,7 +95,7 @@ function watched(row){
 }
 
 function makePeriods(data) {
-  const years = data.years.filter(year=>year<=state.year).slice(-Number(state.range));
+  const years = displayYears(data).filter(year=>year<=state.year).slice(-Number(state.range));
   if (state.period === 'annual' || !data.months) {
     return years.map(year=>({year,label:(data.months||data.calendar)?String(year)+(data.months?.[data.years.indexOf(year)].length<12?'*':''):'FY '+String(year-1).slice(2)+'–'+String(year).slice(2), months:null}));
   }
@@ -103,6 +105,26 @@ function makePeriods(data) {
     label:width===1?monthNames[index]:'Q'+(index+1),
     months:Array.from({length:width},(_,month)=>index*width+month+1)
   }));
+}
+
+function displayYears(data){
+  return data.displayFromYear ? data.years.filter(year=>year>=data.displayFromYear) : data.years;
+}
+
+function datasetOptions(){
+  return datasetOrder.filter(key=>datasets[key]).map(key=>[key,datasets[key].label]);
+}
+
+function categoryOptions(data){
+  return [['category','Vehicle category'],['fuel','Fuel type'],['standard','Emission standard']]
+    .filter(([key])=>data.dimensions[key]);
+}
+
+function coverageLabel(data){
+  const years=displayYears(data);
+  if(data.months) return monthNames[data.months[0][0]-1]+' '+years[0]+'–'+monthNames[data.months.at(-1).at(-1)-1]+' '+years.at(-1);
+  if(data.calendar) return years[0]+'–'+years.at(-1);
+  return 'FY '+(years[0]-1)+'–'+String(years[0]).slice(2)+' to '+(years.at(-1)-1)+'–'+String(years.at(-1)).slice(2);
 }
 
 function valuesFor(data, row, period) {
@@ -124,12 +146,14 @@ function previousPeriod(data, period) {
 function getModel() {
   const data = datasets[state.dataset];
   const periods = makePeriods(data);
-  const dimension = state.view==='industry'?'group':state.view==='category'&&data.months?state.breakdown:state.view;
+  const dimension = state.view==='industry'?'group':state.view==='category'?state.breakdown:state.view;
   const baseRows = data.byGroup?.[state.makerGroup] || data.dimensions[dimension] || [];
   const rows = (state.view==='group' && state.group ? data.dimensions.class.filter(row=>row.group===state.group) : baseRows);
   const segmentTotal=data.segmentTotals?.[state.makerGroup];
+  const marketTotals=state.group?null:data.marketTotals;
   const totalsFor = period => {
     if(segmentTotal) return segmentTotal.current[data.years.indexOf(period.year)] ?? null;
+    if(marketTotals) return marketTotals[data.years.indexOf(period.year)] ?? null;
     const values = rows.map(row=>valuesFor(data,row,period)).filter(value=>value!=null);
     return values.length ? sum(values) : null;
   };
@@ -236,7 +260,7 @@ function sortHead(key,label){
 function mainTable(){
   const {periods,visible,filtered,allRows,data,annualLabel}=model;
   const overview=state.view==='industry';
-  const rowName = state.view==='company'?'Manufacturer':state.view==='category'?(data.months&&state.breakdown==='fuel'?'Fuel type':data.months&&state.breakdown==='standard'?'Emission standard':'Vehicle category'):state.group?'Vehicle class':'Vehicle segment';
+  const rowName = state.view==='company'?'Manufacturer':state.view==='category'?categoryOptions(data).find(([key])=>key===state.breakdown)?.[1]||'Vehicle category':state.group?'Vehicle class':'Vehicle segment';
   const headings = overview ? sortHead('annual','Volume')+'<th scope="col">Market share</th><th scope="col">YoY growth</th><th scope="col">Compare</th>' : periods.map((p,i)=>sortHead('period-'+i,p.label)).join('')+sortHead('annual','Year total')+'<th scope="col">Compare</th>';
   const compareButton=(row,index)=>'<button class="button compare-button" data-action="compare" data-index="'+index+'" aria-pressed="'+state.compare.includes(row.name)+'" aria-label="Compare '+escape(row.name)+'">'+icon(state.compare.includes(row.name)?'bars':'compare')+'</button>';
   return '<section class="panel table-panel"><div class="panel-head">'+title(overview?'Segment performance':rowName+' comparison',overview?'Volume, market share and year-on-year growth · '+annualLabel:'Select up to '+MAX_COMPARE+' rows to compare.')+'<div class="controls">'+(overview?'<button class="button" data-action="nav" data-key="group" '+(!data.dimensions.class?'hidden':'')+'>Explore groups '+icon('chevron')+'</button>':'<button class="button" data-action="reset-sort">Reset sort</button>')+'</div></div>'+
@@ -253,7 +277,7 @@ function mainTable(){
 }
 
 function yearOptions(data){
-  return data.years.slice().reverse().map(year=>{
+  return displayYears(data).slice().reverse().map(year=>{
     if(data.calendar) return [year,String(year)];
     if(!data.months) return [year,'FY '+(year-1)+'–'+String(year).slice(2)];
     const months=data.months[data.years.indexOf(year)];
@@ -270,8 +294,8 @@ function periodControls(){
     selector.push(field('Minimum year units','<input data-control="min" type="number" min="0" value="'+state.min+'">'));
     selector.push(check('listed','Listed makers'));
   }
-  if(state.view==='category' && data.months && datasets.segments) selector.push('<button class="button" data-action="maker-segments">'+icon('factory')+'Makers by segment</button>');
-  if(state.view==='category' && data.months) selector.push(field('Breakdown',select('breakdown','Breakdown',[['category','Vehicle category'],['fuel','Fuel type'],['standard','Emission standard']])));
+  if(state.view==='category' && (data.months&&datasets.segments||data.leadersOnly&&datasets.annualSegments)) selector.push('<button class="button" data-action="maker-segments">'+icon('factory')+'Makers by segment</button>');
+  if(state.view==='category' && categoryOptions(data).length>1) selector.push(field('Breakdown',select('breakdown','Breakdown',categoryOptions(data))));
   if(state.view==='group' && data.dimensions.class) selector.push(field('Vehicle segment',select('group','Vehicle segment',[['','All segments'],...data.dimensions.group.map(row=>[row.name,row.name])])));
   if(state.view!=='industry'){
     selector.push(field('Rows',select('top','Number of rows',[[10,'Top 10'],[25,'Top 25'],[50,'Top 50'],[100,'Top 100'],[0,'All rows']])));
@@ -290,16 +314,17 @@ function renderCompare(){
   const query=state.compareQuery.trim().toLowerCase();
   const suggestions=allRows.filter(row=>row.name.toLowerCase().includes(query)&&!state.compare.includes(row.name)).slice(0,query?8:5);
   const filters=[
-    field('Dataset',select('dataset','Dataset',Object.entries(datasets).map(([key,item])=>[key,item.label]))),
+    field('Dataset',select('dataset','Dataset',datasetOptions())),
     field('Compare by',select('view','Compare by',Object.keys(tabs).filter(key=>!data.byGroup||key==='company').filter(key=>key!=='company'||data.dimensions.company||data.byGroup).map(key=>[key,tabs[key][0]]))),
     field('Reporting year',select('year','Reporting year',yearOptions(data)))
   ];
   if(data.byGroup) filters.push(field('Vehicle segment',select('makerGroup','Manufacturer vehicle segment',Object.keys(data.byGroup).map(name=>[name,name]))));
   if(data.months&&state.view==='company') filters.push(field('Frequency',select('period','Frequency',[['monthly','Monthly'],['quarterly','Quarterly'],['annual','Annual']])));
-  if(data.months&&state.view==='category') filters.push(field('Breakdown',select('breakdown','Breakdown',[['category','Vehicle category'],['fuel','Fuel type'],['standard','Emission standard']])));
+  if(state.view==='category'&&categoryOptions(data).length>1) filters.push(field('Breakdown',select('breakdown','Breakdown',categoryOptions(data))));
   if(data.dimensions.class&&state.view==='group') filters.push(field('Vehicle segment',select('group','Vehicle segment',[['','All segments'],...data.dimensions.group.map(row=>[row.name,row.name])])));
-  if(state.period==='annual') filters.push(field('Year range',select('range','Year range',[[3,'Last 3 years'],[5,'Last 5 years'],[99,'All years']])));
-  const picker='<section class="panel compare-picker"><div class="panel-head">'+title('Add to comparison','Compare up to '+MAX_COMPARE+' entries from the same dataset.')+'<span class="pill">'+compared.length+' / '+MAX_COMPARE+' selected</span></div><div class="panel-body">'+
+  if(state.period==='annual') filters.push(field('Year range',select('range','Year range',yearRanges)));
+  const limitedMakers=data.leadersOnly&&state.view==='company';
+  const picker='<section class="panel compare-picker"><div class="panel-head">'+title('Add to comparison',limitedMakers?'Manufacturer figures are available for the published top five per year.':'Compare up to '+MAX_COMPARE+' entries from the same dataset.')+'<span class="pill">'+compared.length+' / '+MAX_COMPARE+' selected</span></div><div class="panel-body">'+
     '<label class="search-field">'+icon('search')+'<input data-control="compareQuery" type="search" aria-label="Search comparison entries" placeholder="Search '+(state.view==='company'?'manufacturers':'vehicle categories or segments')+'" value="'+escape(state.compareQuery)+'"></label>'+comparisonChips()+
     '<div class="suggestions" aria-label="Matching entries">'+(suggestions.length?suggestions.map(row=>'<button class="button suggestion" data-action="compare" data-index="'+allRows.indexOf(row)+'" aria-label="Add '+escape(row.name)+' to comparison"><span>'+escape(row.name)+'</span><span aria-hidden="true">+</span></button>').join(''):'<p>No more matches for this search.</p>')+'</div></div></section>';
   return '<div class="hero compact-hero"><div><h1>Compare vehicles</h1><p>Put manufacturers and segments side by side by volume, market share, or year-on-year growth.</p></div><button class="button primary" data-action="export" '+(compared.length?'':'disabled')+'>'+icon('download')+'Export comparison</button></div>'+
@@ -324,7 +349,7 @@ function renderWatchlist(){
   return '<div class="hero compact-hero"><div><h1>Watchlist</h1><p>Open the vehicle profiles you’ve saved in this browser.</p></div><button class="button" data-action="page" data-key="explorer">'+icon('grid')+'Explore vehicles</button></div><section class="panel table-panel">'+
     (rows.length?'<div class="table-scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Dataset</th><th scope="col">Remove</th></tr></thead><tbody>'+rows.map(item=>{
       const index=watchlist.indexOf(item);
-      return '<tr><td><button class="row-label" data-action="open-watch" data-index="'+index+'">'+escape(item.name)+icon('chevron')+'</button></td><td>'+escape(datasets[item.dataset].label+(item.dataset==='segments'?' · '+item.makerGroup:''))+'</td><td><button class="button compare-button" data-action="remove-watch" data-index="'+index+'" aria-label="Remove '+escape(item.name)+' from watchlist">'+icon('close')+'</button></td></tr>';
+      return '<tr><td><button class="row-label" data-action="open-watch" data-index="'+index+'">'+escape(item.name)+icon('chevron')+'</button></td><td>'+escape(datasets[item.dataset].label+(datasets[item.dataset].byGroup?' · '+item.makerGroup:''))+'</td><td><button class="button compare-button" data-action="remove-watch" data-index="'+index+'" aria-label="Remove '+escape(item.name)+' from watchlist">'+icon('close')+'</button></td></tr>';
     }).join('')+'</tbody></table></div>':'<p class="empty">Your watchlist is empty. Open a vehicle profile and select Save to watchlist.</p>')+'</section>';
 }
 
@@ -347,15 +372,15 @@ function renderExplorer(){
   const {data,annualLabel,isPartial,compared}=model;
   const [heading,,description]=tabs[state.view];
   const nav=Object.entries(tabs).map(([key,[label,glyph]])=>'<button data-action="nav" data-key="'+key+'" title="'+label+'" aria-label="'+label+'" '+(key===state.view?'class="active" aria-current="page"':'')+'>'+icon(glyph)+'<span class="nav-label">'+label+'</span></button>').join('');
-  const datasetPicker=select('dataset','Dataset',Object.entries(datasets).map(([key,item])=>[key,item.label]));
-  const rangeOptions=[[3,'Last 3 years'],[5,'Last 5 years'],[99,'All years']];
-  const rangePicker=state.period==='annual'?select('range','Year range',rangeOptions):'';
+  const datasetPicker=select('dataset','Dataset',datasetOptions());
+  const rangePicker=state.period==='annual'?select('range','Year range',yearRanges):'';
   const showChart=state.display==='chart';
-  const trendHeading=compared.length?'Selected comparison':data.byGroup?state.makerGroup+' registrations':state.period==='annual'?'Annual '+(data.months?'registrations':'production'):'Registration trend';
+  const trendHeading=compared.length?'Selected comparison':data.byGroup?state.makerGroup+' registrations':state.period==='annual'?'Annual '+(data.calendar||data.months?'registrations':'production'):'Registration trend';
   const trendSubtitle=(state.period==='annual'?(data.months||data.calendar?'Calendar year':'April–March fiscal year'):(state.period==='monthly'?'Monthly':'Quarterly')+' · '+annualLabel)+(isPartial&&state.period==='annual'?' · Latest year is partial':'');
   const selected=compared.length?comparisonChips()+'<button class="link-button trend-compare" data-action="page" data-key="compare">Open comparison '+icon('chevron')+'</button>':'';
   const trend='<section class="panel"><div class="panel-head"><div>'+title(trendHeading,trendSubtitle)+selected+'</div><div class="segment" aria-label="Trend display"><button data-action="display" data-key="chart" aria-pressed="'+showChart+'" class="'+(showChart?'active':'')+'">'+icon('bars')+'Chart</button><button data-action="display" data-key="table" aria-pressed="'+!showChart+'" class="'+(!showChart?'active':'')+'">'+icon('table')+'Table</button></div></div>'+(showChart?chart():trendTable())+'</section>';
-  return '<div class="hero"><div><div class="eyebrow">'+icon('bars')+' INDIA AUTOMOTIVE MARKET</div><h1>'+heading+'</h1><p>'+escape(data.byGroup?'Compare manufacturer volumes and market share within five vehicle segments.':!data.months?'Explore vehicle production by segment across fiscal years.':description)+'</p></div><div class="hero-actions">'+datasetPicker+select('year','Reporting year',yearOptions(data))+'<button class="button primary" data-action="export">'+icon('download')+'Export CSV</button></div></div>'+
+  const overview=data.leadersOnly&&state.view==='company'?'Compare the published top five manufacturers in each year.':data.byGroup?'Compare manufacturer volumes and market share within five vehicle segments.':!data.calendar&&!data.months?'Explore vehicle production by segment across fiscal years.':description;
+  return '<div class="hero"><div><div class="eyebrow">'+icon('bars')+' INDIA AUTOMOTIVE MARKET</div><h1>'+heading+'</h1><p>'+escape(overview)+'</p></div><div class="hero-actions">'+datasetPicker+select('year','Reporting year',yearOptions(data))+'<button class="button primary" data-action="export">'+icon('download')+'Export CSV</button></div></div>'+
     '<nav class="explorer-nav" aria-label="Dashboard views">'+nav+'</nav>'+periodControls()+cards()+
     '<div class="toolbar"><span class="toolbar-label">'+icon('calendar')+escape(annualLabel)+' <span class="toolbar-divider"></span> '+escape(data.label)+'</span><div class="controls">'+rangePicker+'</div></div><div class="visuals">'+trend+mix()+'</div>'+mainTable();
 }
@@ -365,7 +390,7 @@ function render(){
   const {data}=model;
   const page=state.page==='compare'?renderCompare():state.page==='watchlist'?renderWatchlist():renderExplorer();
   app.innerHTML=header()+'<main class="main">'+page+
-    '<footer class="page-foot"><span>Source · '+data.source+(data.byGroup?' · Smaller makers may be grouped under Others':data.months?' · Coverage varies by RTO':' · Segment counts rounded to thousands')+'</span><button class="link-button" data-action="sources">Data and methodology '+icon('chevron')+'</button></footer></main>';
+    '<footer class="page-foot"><span>Source · '+data.source+' · '+coverageLabel(data)+'</span><button class="link-button" data-action="sources">Data and methodology '+icon('chevron')+'</button></footer></main>';
 }
 
 function update(keepControl=''){
@@ -390,14 +415,15 @@ function latestComplete(data){
 }
 
 function resetView(view){
-  Object.assign(state,{view,period:view==='company'?'monthly':'annual',query:'',min:0,listed:false,top:10,
+  Object.assign(state,{view,period:view==='company'&&datasets[state.dataset].months?'monthly':'annual',query:'',min:0,listed:false,top:10,
     group:'',breakdown:'category',makerGroup:'Two-wheelers',compare:[],sort:'',direction:-1,display:'chart',compareQuery:''});
 }
 
 function switchView(view){
   if((view==='company'&&state.dataset==='production')||(view!=='company'&&model.data.byGroup)){
-    state.dataset='registrations';
-    state.year=latestComplete(datasets.registrations);
+    const nextDataset=state.dataset==='segments'?'registrations':'annual';
+    state.dataset=datasets[nextDataset]?nextDataset:'registrations';
+    state.year=latestComplete(datasets[state.dataset]);
   }
   const makerGroup=state.makerGroup;
   resetView(view);
@@ -454,7 +480,19 @@ function exportCsv(){
 }
 
 function showSources(){
-  dialog.innerHTML='<h2>Data sources and coverage</h2><p><strong>Registrations.</strong> The India Vehicle Stats country export covers January 2021 to August 2026 from participating VAHAN offices. This snapshot reports manufacturer, category, class, fuel and emissions as separate breakdowns.</p><p><a href="https://github.com/Vonter/india-vehicle-stats" target="_blank" rel="noreferrer">India Vehicle Stats</a> · <a href="https://vahan.parivahan.gov.in/vahan4dashboard/" target="_blank" rel="noreferrer">MoRTH VAHAN dashboard</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL 1.0</a> · <a href="data/vehicles.json" download>Download derived data</a></p><p><strong>Makers by segment.</strong> An annual vahan.ms snapshot covers 2020–2025 for two-wheelers, three-wheelers, passenger cars, commercial vehicles and tractors. The source normalizes maker names and groups smaller makers in Others. Coverage and segment definitions can differ from the main VAHAN snapshot. <a href="https://vahan.ms/llms.txt" target="_blank" rel="noreferrer">vahan.ms coverage and methodology</a></p><p><strong>Production.</strong> SIAM reports cover FY 2018–19 to FY 2024–25 for two-wheelers, three-wheelers, passenger vehicles and commercial vehicles. The dashboard shows these counts rounded to thousands.</p><p><a href="https://www.siam.in/uploads/filemanager/SIAM-Annual-Report-24-25.pdf#page=13" target="_blank" rel="noreferrer">SIAM Annual Report 2024–25</a> · <a href="https://www.bharat-mobility.com/img/pdf/SIAMANNUALREPORT2022-23-compressed.pdf#page=18" target="_blank" rel="noreferrer">SIAM Annual Report 2022–23</a></p><p><strong>Calculations.</strong> Year-on-year growth uses matching months for partial registration years. Shares use the entire selected breakdown before search, listing or row-limit filters. Vehicle segments group source vehicle classes. The listed-maker filter uses a curated set of reporting entities; registration records themselves carry no listing field.</p><form method="dialog" class="controls"><button class="button primary">Done</button></form>';
+  dialog.innerHTML=`
+    <h2>Data sources and coverage</h2>
+    <p><strong>Annual registrations, 2016–2025.</strong> The MoRTH VAHAN Public Dashboard supplies national vehicle class, category, fuel and emissions figures. RTO participation and record coverage vary over time. Vehicle groups are assembled from reported classes.</p>
+    <p><strong>Annual manufacturers, 2016–2025.</strong> VAHAN publishes the top five manufacturers for each year, nationally and within five selected official vehicle groups. A dash means a maker was outside the published top five for that year. Shares use the published national or segment total.</p>
+    <p><a href="https://www.analytics.parivahan.gov.in/analytics/publicdashboard/vahan?lang=en" target="_blank" rel="noreferrer">MoRTH VAHAN Public Dashboard</a></p>
+    <p><strong>Monthly registrations, January 2021–August 2026.</strong> The India Vehicle Stats country snapshot provides manufacturer and vehicle breakdowns. Its coverage can differ from VAHAN Public Dashboard totals.</p>
+    <p><a href="https://github.com/Vonter/india-vehicle-stats" target="_blank" rel="noreferrer">India Vehicle Stats</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL 1.0</a></p>
+    <p><strong>Detailed makers by segment, 2020–2025.</strong> The vahan.ms annual snapshot covers manufacturers in five segments. It normalizes maker names and groups smaller makers under Others.</p>
+    <p><a href="https://vahan.ms/llms.txt" target="_blank" rel="noreferrer">vahan.ms coverage and methodology</a></p>
+    <p><strong>Production, FY 2016–17 to FY 2025–26.</strong> MoRTH and SIAM supply production for two-wheelers, three-wheelers, passenger vehicles and commercial vehicles, shown here rounded to thousands.</p>
+    <p><a href="https://morth.gov.in/backend/documents/uploaded/RTYB_Publication_2019_20%20%281%29.pdf" target="_blank" rel="noreferrer">MoRTH Road Transport Year Book, annexure 1.2</a> · <a href="https://www.bharat-mobility.com/img/pdf/SIAMANNUALREPORT2022-23-compressed.pdf#page=18" target="_blank" rel="noreferrer">SIAM 2022–23</a> · <a href="https://www.siam.in/uploads/filemanager/SIAM-Annual-Report-24-25.pdf#page=13" target="_blank" rel="noreferrer">SIAM 2024–25</a> · <a href="https://www.siam.in/uploads/Know/AnnualReport/11007file_SIAM-Annual-Report-2025-26.pdf#page=38" target="_blank" rel="noreferrer">SIAM 2025–26</a></p>
+    <p>Year-on-year growth compares matching months where a monthly snapshot has a partial year. Search and row filters leave market-share denominators intact. The listed-maker filter uses a curated set of reporting entities.</p>
+    <form method="dialog" class="controls"><a class="button" href="data/vehicles.json" download>Download data snapshot</a><button class="button primary">Done</button></form>`;
   dialog.showModal();
 }
 
@@ -505,8 +543,8 @@ function handleAction(event){
     savePreference('watchlist',watchlist);
   }
   if(action==='maker-segments'){
-    state.dataset='segments';
-    state.year=latestComplete(datasets.segments);
+    state.dataset=model.data.leadersOnly?'annualSegments':'segments';
+    state.year=latestComplete(datasets[state.dataset]);
     resetView('company');
     state.period='annual';
   }
@@ -610,7 +648,7 @@ async function loadDatasets(){
     const {apiUrl}=await readJson('config.json',{cache:'no-cache',signal:AbortSignal.timeout(1800)});
     if(apiUrl){
       const result=await readJson(new URL('/api/vehicles',apiUrl),{signal:AbortSignal.timeout(2200)});
-      if(result.registrations?.dimensions?.company&&result.production?.dimensions?.group) return result;
+      if(result.annual?.dimensions?.company&&result.annualSegments?.byGroup&&result.registrations?.dimensions?.company&&result.production?.dimensions?.group) return result;
     }
   }catch{
     // The bundled snapshot supports static hosting and Render cold starts.
@@ -621,7 +659,8 @@ async function loadDatasets(){
 try{
   datasets=await loadDatasets();
   state.page=currentPage();
-  state.year=latestComplete(datasets.registrations);
+  if(!datasets.annual) state.dataset='registrations';
+  state.year=latestComplete(datasets[state.dataset]);
   resetView('industry');
   render();
 }catch(error){

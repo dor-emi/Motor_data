@@ -5,6 +5,14 @@ from pathlib import Path
 import sys
 
 SOURCE = "https://india-vehicle-stats.pages.dev/data/country.json"
+HISTORY_YEARS = list(range(2015, 2026))  # 2015 supplies the first year-on-year comparison.
+HISTORY_SEGMENTS = {
+    "2W": "Two-wheelers",
+    "3W": "Three-wheelers",
+    "4W": "Four-wheelers",
+    "GOODS": "Goods vehicles",
+    "TRAC": "Tractors",
+}
 METRICS = {
     "category": "Vehicle Category",
     "class": "Vehicle Class",
@@ -107,7 +115,7 @@ def registrations(country):
     dimensions["group"] = [{"name": name, "values": list(map(sum, zip(*values)))}
                            for name, values in by_group.items()]
     return {
-        "label": "Vehicle registrations", "noun": "registrations", "source": "VAHAN snapshot",
+        "label": "Monthly registrations", "noun": "registrations", "source": "VAHAN RTO snapshot",
         "years": years, "months": [sorted(months[year]) for year in years], "dimensions": dimensions,
     }
 
@@ -140,34 +148,106 @@ def maker_segments(source_dir):
                 if name in listed:
                     maker["listed"] = True
         result[segment] = list(makers.values())
-    return {"label": "Makers by segment", "noun": "registrations", "source": "vahan.ms snapshot",
+    return {"label": "Detailed makers by segment", "noun": "registrations", "source": "vahan.ms snapshot",
             "calendar": True, "years": years, "byGroup": result, "segmentTotals": totals, "dimensions": {}}
 
 
+def annual_totals(path):
+    records = json.loads(path.read_text())
+    totals = {row["year"]: row["registeredVehicleCount"] for row in records}
+    return [totals[year] for year in HISTORY_YEARS]
+
+
+def annual_rows(source_dir, prefix, totals, *, leaders=False):
+    rows = {}
+    for index, year in enumerate(HISTORY_YEARS):
+        path = source_dir / f"{prefix}-{year}.json"
+        report = json.loads(path.read_text())
+        counts = report["datasets"][0]["data"] if leaders else report["data"]
+        if any(int(count) != count or count < 0 for count in counts):
+            raise ValueError(f"Invalid registration counts in {path}")
+        if (sum(counts) > totals[index] or
+                (prefix == "class" and sum(counts) != totals[index])):
+            raise ValueError(f"Registration breakdown does not reconcile with the published total in {path}")
+        if leaders and len(counts) != 5:
+            raise ValueError(f"Expected five published manufacturers in {path}")
+
+        for label, count in zip(report["labels"], counts, strict=True):
+            name = label.strip() or "Unspecified"
+            if prefix == "class" and name == "Motorised Cycle (CC  25cc)":
+                name = "Motorised Cycle (CC > 25cc)"
+            if prefix == "category":
+                name = name.capitalize().replace("(nt)", " (NT)").replace("(t)", " (T)")
+            if leaders:
+                name = MAKER_NAMES.get(name.upper(), name)
+            row = rows.setdefault(name, {"name": name, "values": [None if leaders else 0] * len(HISTORY_YEARS)})
+            row["values"][index] = (row["values"][index] or 0) + int(count)
+            if prefix == "class":
+                row["group"] = GROUP_FOR_CLASS.get(name, "Other vehicles")
+            if leaders and label.upper() in LISTED:
+                row["listed"] = True
+    return list(rows.values())
+
+
+def annual_history(source_dir):
+    totals = annual_totals(source_dir / "national-totals.json")
+    dimensions = {key: annual_rows(source_dir, key, totals) for key in ("class", "category", "fuel", "standard")}
+    dimensions["company"] = annual_rows(source_dir, "leaders", totals, leaders=True)
+    groups = collections.defaultdict(list)
+    for row in dimensions["class"]:
+        groups[row["group"]].append(row["values"])
+    dimensions["group"] = [{"name": name, "values": list(map(sum, zip(*values)))}
+                           for name, values in groups.items()]
+    common = {
+        "noun": "registrations", "source": "MoRTH VAHAN Public Dashboard",
+        "calendar": True, "years": HISTORY_YEARS, "displayFromYear": 2016, "leadersOnly": True,
+    }
+    annual = {**common, "label": "Annual registrations", "dimensions": dimensions, "marketTotals": totals}
+    by_group = {}
+    segment_totals = {}
+    for code, label in HISTORY_SEGMENTS.items():
+        totals = annual_totals(source_dir / f"{code}-totals.json")
+        by_group[label] = annual_rows(source_dir, code, totals, leaders=True)
+        segment_totals[label] = {"current": totals, "prior": [None, *totals[:-1]]}
+    segmented = {**common, "label": "Annual makers by segment", "dimensions": {},
+                 "byGroup": by_group, "segmentTotals": segment_totals}
+    return {"annual": annual, "annualSegments": segmented}
+
+
 def production():
-    # SIAM Annual Report 2022–23, p. 18, supplies the first two years.
-    # SIAM Annual Report 2024–25, p. 11, publishes the latest five in thousands.
+    # MoRTH Road Transport Year Book 2019–20, annexure 1.2, supplies FY 2015–16 to 2017–18.
+    # SIAM Annual Reports 2022–23, 2024–25 and 2025–26 supply the subsequent years.
     segments = {
-        "Passenger vehicles": [4028, 3425, 3062, 3651, 4587, 4902, 5061],
-        "Commercial vehicles": [1112, 757, 625, 806, 1036, 1068, 1033],
-        "Three-wheelers": [1269, 1133, 615, 759, 856, 996, 1050],
-        "Two-wheelers": [24500, 21033, 18350, 17821, 19459, 21469, 23884],
+        "Passenger vehicles": [3465, 3802, 4020, 4028, 3425, 3062, 3651, 4587, 4902, 5061, 5539],
+        "Commercial vehicles": [787, 810, 895, 1112, 757, 625, 806, 1036, 1068, 1035, 1170],
+        "Three-wheelers": [934, 784, 1022, 1269, 1133, 615, 759, 856, 996, 1050, 1301],
+        "Two-wheelers": [18830, 19934, 23155, 24500, 21033, 18350, 17821, 19459, 21469, 23884, 26692],
     }
     groups = [{"name": name, "values": [value * 1000 for value in values]}
               for name, values in segments.items()]
     return {
         "label": "Vehicle production", "noun": "production units", "source": "SIAM Annual Report",
-        "years": [2019, 2020, 2021, 2022, 2023, 2024, 2025],
+        "years": list(range(2016, 2027)), "displayFromYear": 2017,
         "dimensions": {"group": groups, "category": groups},
     }
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
-        raise SystemExit(f"Download {SOURCE} and pass its local file path, optionally followed by a directory of annual vahan.ms segment responses.")
-    country = json.loads(Path(sys.argv[1]).read_text())
-    data = {"registrations": registrations(country), "production": production()}
-    if len(sys.argv) == 3:
-        data["segments"] = maker_segments(Path(sys.argv[2]))
     target = Path(__file__).resolve().parents[1] / "data" / "vehicles.json"
-    target.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    if len(sys.argv) == 3 and sys.argv[1] == "--history":
+        data = json.loads(target.read_text())
+        data.update(annual_history(Path(sys.argv[2])))
+        data["production"] = production()
+        data["registrations"]["label"] = "Monthly registrations"
+        data["registrations"]["source"] = "VAHAN RTO snapshot"
+        if "segments" in data:
+            data["segments"]["label"] = "Detailed makers by segment"
+    elif len(sys.argv) in (2, 3):
+        existing = json.loads(target.read_text()) if target.exists() else {}
+        country = json.loads(Path(sys.argv[1]).read_text())
+        data = {**existing, "registrations": registrations(country), "production": production()}
+        if len(sys.argv) == 3:
+            data["segments"] = maker_segments(Path(sys.argv[2]))
+    else:
+        raise SystemExit(f"Download {SOURCE} and pass its local file path, optionally followed by a directory of annual vahan.ms segment responses.")
+    target.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n")
