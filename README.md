@@ -45,10 +45,27 @@ python3 -m http.server 3000 --directory dist
 
 The API serves `GET /health` and `GET /api/vehicles`. The dashboard loads the bundled snapshot when the API response is unavailable.
 
-## Deploy on Vercel and Render
+## Deploy publicly on Vercel and Render
 
-1. Import the repository into **Vercel** from the repository root. The included `vercel.json` runs `npm run build` and publishes `dist`. [Vercel deployment guide](https://vercel.com/docs/deployments)
-2. Create a **Render Blueprint** from the same repository and select the branch you want to deploy. The included `render.yaml` creates the Python API and configures its health check. Set `ALLOWED_ORIGINS` to your Vercel origin, such as `https://your-project.vercel.app`. Use a comma-separated list for multiple frontend origins. [Render Blueprint guide](https://render.com/docs/infrastructure-as-code)
-3. Set `VEHICLE_API_URL` in Vercel to the Render service origin, then redeploy the frontend. Use the service URL without `/api/vehicles`.
+Use the `motor_public_screener` branch for both services. Choose **Hobby** in Vercel for personal, non-commercial use and the **Free** web service on Render. Both platforms provide a public subdomain. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Render Free](https://render.com/docs/free)
 
-The frontend and API use the snapshots committed with the project. See **Data sources** in the dashboard for date ranges, attribution, and calculation details.
+### 1. Create the Vercel frontend
+
+1. In Vercel, select **Add New → Project** and import `dor-emi/Motor_data`.
+2. Leave **Root Directory** at the repository root and choose **Other** as the framework. The repository's `vercel.json` sets the build command to `npm run build` and the output directory to `dist`.
+3. Deploy, then copy the production origin shown under **Domains**, for example `https://your-project.vercel.app`.
+4. In **Settings → Environments → Production → Branch Tracking**, set the production branch to `motor_public_screener`. Confirm the next production deployment shows that branch. [Vercel Git deployments](https://vercel.com/docs/git#production-branch)
+
+### 2. Create the free Render API
+
+1. In Render, select **New → Blueprint** and connect `dor-emi/Motor_data`. Select `motor_public_screener` as the Blueprint branch. The root `render.yaml` creates the **Free** Python web service and sets its deploy branch and health check.
+2. When asked for `ALLOWED_ORIGINS`, enter the exact Vercel production origin from step 1. Use a comma-separated list if you add another production domain.
+3. Apply the Blueprint. Once the service is live, copy its `https://…onrender.com` origin and open its `/health` path. It should return `{"status":"ok"}`. [Render Blueprint guide](https://render.com/docs/infrastructure-as-code)
+
+### 3. Connect the frontend to the API
+
+1. In Vercel, add the **Production** environment variable `VEHICLE_API_URL` with the Render origin, for example `https://your-service.onrender.com`. Use the origin alone.
+2. Create a **Production** deployment from `motor_public_screener` with the new variable. Check the deployment's source branch before sharing its production domain. [Vercel environment variables](https://vercel.com/docs/environment-variables)
+3. In a private browser window, open the production domain and visit `/#category`. Verify the market-share table loads without signing in. Share the production domain.
+
+The annual refresh still publishes verified data to `main`. The public API follows that snapshot through a five-minute cache. If the free Render instance is waking up, the frontend tries the same public snapshot on GitHub, then uses its bundled copy if both sources are unavailable. See **Data sources** for coverage and methodology.

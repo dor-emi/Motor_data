@@ -4,6 +4,7 @@ const root = new URL('../', import.meta.url);
 const output = new URL('dist/', root);
 const files = ['index.html', 'styles.css', 'app.js', 'data/vehicles.json'];
 const data = JSON.parse(await readFile(new URL('data/vehicles.json', root), 'utf8'));
+const { snapshotUrl } = JSON.parse(await readFile(new URL('data/public-source.json', root), 'utf8'));
 const apiUrl = process.env.VEHICLE_API_URL?.trim();
 
 if (apiUrl) {
@@ -22,5 +23,8 @@ for (const dataset of ['registrations', 'production', ...(data.segments ? ['segm
 
 await mkdir(new URL('data/', output), { recursive: true });
 await Promise.all(files.map(file => copyFile(new URL(file, root), new URL(file, output))));
-await writeFile(new URL('config.json', output), JSON.stringify({ apiUrl: apiUrl || '' }));
+await writeFile(new URL('config.json', output), JSON.stringify({
+  apiUrl: apiUrl || '',
+  snapshotUrl: apiUrl ? snapshotUrl : '',
+}));
 console.log(`Built Motor Index with ${files.length + 1} files in dist/.`);

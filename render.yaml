@@ -1,11 +1,15 @@
 services:
   - type: web
-    name: motor-index-api
+    name: motor-public-screener-api
     runtime: python
     plan: free
+    branch: motor_public_screener
+    autoDeployTrigger: commit
     buildCommand: pip install -r backend/requirements.txt
     startCommand: uvicorn backend.server:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
+      - key: FOLLOW_MAIN_SNAPSHOT
+        value: 'true'
       - key: ALLOWED_ORIGINS
         sync: false

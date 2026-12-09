@@ -726,15 +726,25 @@ async function readJson(url, options={}){
   return response.json();
 }
 
-async function loadDatasets(){
+async function readPublicDataset(url, timeout, path){
   try{
-    const {apiUrl}=await readJson('config.json',{cache:'no-cache',signal:AbortSignal.timeout(1800)});
-    if(apiUrl){
-      const result=await readJson(new URL('/api/vehicles',apiUrl),{signal:AbortSignal.timeout(2200)});
-      if(result.annual?.coverage==='active-and-archived'&&result.annualSegments?.coverage==='active-and-archived'&&result.registrations?.dimensions?.company&&result.production?.dimensions?.group) return result;
-    }
+    const result=await readJson(path?new URL(path,url):url,{signal:AbortSignal.timeout(timeout)});
+    if(result.annual?.coverage==='active-and-archived'&&result.annualSegments?.coverage==='active-and-archived'&&result.registrations?.dimensions?.company&&result.production?.dimensions?.group) return result;
   }catch{
-    // The bundled snapshot supports static hosting and Render cold starts.
+    // A slow or unavailable public source should not prevent the dashboard from loading.
+  }
+  return null;
+}
+
+async function loadDatasets(){
+  const config=await readJson('config.json',{cache:'no-cache',signal:AbortSignal.timeout(1800)}).catch(()=>null);
+  if(config?.apiUrl){
+    const apiData=await readPublicDataset(config.apiUrl,2200,'/api/vehicles');
+    if(apiData) return apiData;
+  }
+  if(config?.snapshotUrl){
+    const publicData=await readPublicDataset(config.snapshotUrl,1800);
+    if(publicData) return publicData;
   }
   return readJson('data/vehicles.json');
 }
