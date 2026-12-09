@@ -6,13 +6,17 @@ Motor Index is a dashboard for Indian vehicle registrations and production. Expl
 
 | Dataset | Years shown |
 | --- | --- |
-| Annual registrations | 2016–2025 for national totals, vehicle classes, categories, fuel, emissions, and the published top five manufacturers per year |
-| Annual makers by segment | 2016–2025 for the published top five makers in each of five VAHAN vehicle groups |
+| Annual registrations | From 2016 through the latest complete calendar year for national totals, vehicle classes, categories, fuel, emissions, and leading manufacturers |
+| Annual makers by segment | From 2016 through the latest complete calendar year for published leaders in five VAHAN vehicle groups |
 | Vehicle production | FY 2016–17 to FY 2025–26 for the four major segments |
 | Monthly registrations | January 2021–August 2026 |
 | Detailed makers by segment | 2020–2025 |
 
-The annual datasets open on the latest complete year with **Last 10 years** selected. Historical manufacturer reports leave figures blank when a maker falls outside the published top five. The annual VAHAN and monthly RTO snapshots may differ because their coverage and reporting methods differ.
+Open **Category View** to compare manufacturers by market share with one column per calendar year. The default window ends at the latest complete year. The **Ending year** selector moves the window as new data becomes available. Hover a cell or export CSV to see the maker count and category total used for the calculation.
+
+The annual VAHAN source includes active and archived records. It covers manufacturers that appeared in a published annual leaderboard and uses verified maker reports to fill additional years for those companies. Figures that could not be verified appear as dashes. The separate monthly RTO and detailed maker snapshots have different coverage.
+
+Run `python3 scripts/refresh-vahan-history.py` from the repository root to check for a new complete calendar year. The refresh requires VAHAN to report all four quarters and reconciles them with the annual totals before replacing the snapshot.
 
 ## Build locally
 

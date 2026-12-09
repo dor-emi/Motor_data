@@ -5,7 +5,8 @@ from pathlib import Path
 import sys
 
 SOURCE = "https://india-vehicle-stats.pages.dev/data/country.json"
-HISTORY_YEARS = list(range(2015, 2026))  # 2015 supplies the first year-on-year comparison.
+# 2015 supplies the first year-on-year comparison.
+HISTORY_START = 2015
 HISTORY_SEGMENTS = {
     "2W": "Two-wheelers",
     "3W": "Three-wheelers",
@@ -152,15 +153,23 @@ def maker_segments(source_dir):
             "calendar": True, "years": years, "byGroup": result, "segmentTotals": totals, "dimensions": {}}
 
 
-def annual_totals(path):
+def annual_totals(path, years):
     records = json.loads(path.read_text())
     totals = {row["year"]: row["registeredVehicleCount"] for row in records}
-    return [totals[year] for year in HISTORY_YEARS]
+    result = [totals[year] for year in years]
+    if not all(isinstance(count, int) and count > 0 for count in result):
+        raise ValueError(f"Missing or invalid annual totals in {path}")
+    return result
 
 
-def annual_rows(source_dir, prefix, totals, *, leaders=False):
+def annual_maker_name(label):
+    name = label.strip()
+    return MAKER_NAMES.get(name.upper(), name)
+
+
+def annual_rows(source_dir, prefix, years, totals, *, leaders=False):
     rows = {}
-    for index, year in enumerate(HISTORY_YEARS):
+    for index, year in enumerate(years):
         path = source_dir / f"{prefix}-{year}.json"
         report = json.loads(path.read_text())
         counts = report["datasets"][0]["data"] if leaders else report["data"]
@@ -179,20 +188,42 @@ def annual_rows(source_dir, prefix, totals, *, leaders=False):
             if prefix == "category":
                 name = name.capitalize().replace("(nt)", " (NT)").replace("(t)", " (T)")
             if leaders:
-                name = MAKER_NAMES.get(name.upper(), name)
-            row = rows.setdefault(name, {"name": name, "values": [None if leaders else 0] * len(HISTORY_YEARS)})
+                name = annual_maker_name(name)
+            row = rows.setdefault(name, {"name": name, "values": [None if leaders else 0] * len(years)})
             row["values"][index] = (row["values"][index] or 0) + int(count)
             if prefix == "class":
                 row["group"] = GROUP_FOR_CLASS.get(name, "Other vehicles")
             if leaders and label.upper() in LISTED:
                 row["listed"] = True
+    maker_file = source_dir / f"{prefix}-makers.json"
+    if leaders and maker_file.is_file():
+        supplement_annual_makers(rows, maker_file, years, totals)
     return list(rows.values())
 
 
-def annual_history(source_dir):
-    totals = annual_totals(source_dir / "national-totals.json")
-    dimensions = {key: annual_rows(source_dir, key, totals) for key in ("class", "category", "fuel", "standard")}
-    dimensions["company"] = annual_rows(source_dir, "leaders", totals, leaders=True)
+def supplement_annual_makers(rows, path, years, totals):
+    for maker in json.loads(path.read_text()):
+        row = rows.get(annual_maker_name(maker["name"]))
+        if row is None:
+            continue
+        counts = {entry["year"]: entry["registeredVehicleCount"] for entry in maker["data"]}
+        values = [counts.get(year) for year in years]
+        # Anchor the maker report to the published leaderboard for the same group.
+        # A source revision or spelling mismatch must not replace a verified value.
+        anchors = [(old, new) for old, new in zip(row["values"], values) if old is not None]
+        if not anchors or any(old != new for old, new in anchors):
+            continue
+        if any(value is not None and (not isinstance(value,int) or not 0 <= value <= total)
+               for value,total in zip(values,totals)):
+            raise ValueError(f"Invalid maker series for {maker['name']} in {path}")
+        row["values"] = values
+
+
+def annual_history(source_dir, end_year=2025):
+    years = list(range(HISTORY_START, end_year + 1))
+    totals = annual_totals(source_dir / "national-totals.json", years)
+    dimensions = {key: annual_rows(source_dir, key, years, totals) for key in ("class", "category", "fuel", "standard")}
+    dimensions["company"] = annual_rows(source_dir, "leaders", years, totals, leaders=True)
     groups = collections.defaultdict(list)
     for row in dimensions["class"]:
         groups[row["group"]].append(row["values"])
@@ -200,14 +231,15 @@ def annual_history(source_dir):
                            for name, values in groups.items()]
     common = {
         "noun": "registrations", "source": "MoRTH VAHAN Public Dashboard",
-        "calendar": True, "years": HISTORY_YEARS, "displayFromYear": 2016, "leadersOnly": True,
+        "calendar": True, "years": years, "displayFromYear": HISTORY_START + 1, "leadersOnly": True,
+        "coverage": "active-and-archived",
     }
     annual = {**common, "label": "Annual registrations", "dimensions": dimensions, "marketTotals": totals}
     by_group = {}
     segment_totals = {}
     for code, label in HISTORY_SEGMENTS.items():
-        totals = annual_totals(source_dir / f"{code}-totals.json")
-        by_group[label] = annual_rows(source_dir, code, totals, leaders=True)
+        totals = annual_totals(source_dir / f"{code}-totals.json", years)
+        by_group[label] = annual_rows(source_dir, code, years, totals, leaders=True)
         segment_totals[label] = {"current": totals, "prior": [None, *totals[:-1]]}
     segmented = {**common, "label": "Annual makers by segment", "dimensions": {},
                  "byGroup": by_group, "segmentTotals": segment_totals}

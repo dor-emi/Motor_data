@@ -248,3 +248,39 @@ dialog .controls { margin-top: 15px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.category-matrix > .panel-head { align-items: center; padding-bottom: 14px; }
+.category-matrix > .panel-head h2 { font-size: 20px; }
+.matrix-controls, .matrix-metrics {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+.matrix-controls .segment { min-height: 36px; }
+.matrix-metrics { align-items: center; padding-block: 5px; color: var(--muted); font-size: 12px; }
+.matrix-metrics .check { min-height: 33px; }
+.matrix-search { margin-left: auto; }
+.matrix-search input { width: min(204px, 70vw); }
+.year-stepper { display: flex; align-items: center; gap: 3px; }
+.year-stepper button { width: 29px; padding: 0; font-size: 17px; }
+.share-matrix, .matrix-chart { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+.share-matrix table { font-size: 13px; }
+.share-matrix th, .share-matrix td { border-right: 1px solid var(--line); padding: 13px 11px; }
+.share-matrix th:last-child, .share-matrix td:last-child { border-right: 0; }
+.share-matrix th:first-child, .share-matrix td:first-child { padding-left: 16px; width: 225px; min-width: 177px; white-space: normal; }
+.share-matrix th:not(:first-child), .share-matrix td:not(:first-child) { min-width: 71px; }
+.share-matrix td:last-child { padding-block: 7px; }
+.share-matrix .share-value { display: block; font-weight: 600; font-size: 13px; }
+.share-matrix .row-label { color: var(--accent); }
+.share-matrix td:nth-last-child(2), .share-matrix th:nth-last-child(2) { background: var(--featured); }
+.matrix-chart > .compare-list { margin: 12px 16px 0; }
+.matrix-note { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 16px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+@media(max-width: 600px) {
+  .matrix-search { margin-left: 0; }
+  .matrix-controls, .matrix-metrics, .matrix-note { padding-inline: 11px; }
+  .share-matrix th:first-child, .share-matrix td:first-child { width: 150px; min-width: 132px; max-width: 150px; }
+  .share-matrix th:not(:first-child), .share-matrix td:not(:first-child) { min-width: 64px; }
+}
