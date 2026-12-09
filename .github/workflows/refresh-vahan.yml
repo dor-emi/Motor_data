@@ -1,0 +1,34 @@
+name: Refresh annual VAHAN data
+
+on:
+  schedule:
+    - cron: '35 3 10 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vahan-annual-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh finalized calendar years
+        run: python3 scripts/refresh-vahan-history.py
+      - name: Verify the dashboard build
+        run: npm run build
+      - name: Push the updated snapshot
+        run: |
+          if git diff --quiet -- data/vehicles.json; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/vehicles.json
+          git commit -m "Refresh annual VAHAN registration history"
+          git push

@@ -16,7 +16,7 @@ Open **Category View** to compare manufacturers by market share with one column 
 
 The annual VAHAN source includes active and archived records. It covers manufacturers that appeared in a published annual leaderboard and uses verified maker reports to fill additional years for those companies. Figures that could not be verified appear as dashes. The separate monthly RTO and detailed maker snapshots have different coverage.
 
-Run `python3 scripts/refresh-vahan-history.py` from the repository root to check for a new complete calendar year. The refresh requires VAHAN to report all four quarters and reconciles them with the annual totals before replacing the snapshot.
+The [annual refresh workflow](.github/workflows/refresh-vahan.yml) checks monthly for a new complete calendar year. Run it manually from GitHub Actions or run `python3 scripts/refresh-vahan-history.py` from the repository root. The refresh requires VAHAN to report all four quarters and reconciles them with the annual totals before replacing the snapshot.
 
 ## Build locally
 
